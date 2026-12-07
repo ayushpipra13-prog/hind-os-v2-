@@ -269,7 +269,7 @@
         .ctx-item:hover { background: var(--accent-soft); }
         .ctx-sep { height: 1px; margin: 4px 0; background: var(--border-subtle); }
 
-        /* Windows (Hybrid macOS Traffic Lights + Win11 Snap) */
+        /* Windows */
         .windows-mount-layer { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
         .myos-window {
             position: absolute; pointer-events: auto; display: flex; flex-direction: column;
@@ -345,8 +345,8 @@
                     <p class="boot-subtitle">Windows 11 + macOS Hybrid Mobile &amp; Desktop OS</p>
                 </div>
             </div>
-            <div class="boot-progress-track"><div id="boot-progress-fill" class="boot-progress-fill" style="width:0%"></div></div>
-            <div class="boot-status-row"><span id="boot-current-step">Initializing...</span><span id="boot-percent" class="mono">0%</span></div>
+            <div class="boot-progress-track"><div id="boot-progress-fill" class="boot-progress-fill" style="width:10%"></div></div>
+            <div class="boot-status-row"><span id="boot-current-step">Starting HIND OS...</span><span id="boot-percent" class="mono">10%</span></div>
             <div id="boot-log-list" class="boot-logs mono"></div>
             <div id="boot-error-box" class="boot-error hidden" role="alert">
                 <div style="font-weight:700;color:#fca5a5;margin-bottom:4px;">Boot Initialization Error</div>
@@ -597,9 +597,7 @@
                         copy.customWallpaperUrl = '';
                     }
                     localStorage.setItem(SETTINGS_KEY, JSON.stringify(copy));
-                } catch (_) {
-                    eventBus.emit('system:warning', { title: 'Settings Storage Warning', message: 'Storage quota reached.' });
-                }
+                } catch (_) {}
             }
         };
 
@@ -737,7 +735,7 @@
                     try {
                         const b = await Promise.race([
                             navigator.getBattery(),
-                            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 600))
+                            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 350))
                         ]);
                         this.info.batterySupported = true;
                         const updB = () => { this.info.batteryLevel = Math.round(b.level * 100); this.info.batteryCharging = b.charging; eventBus.emit('device:changed'); };
@@ -764,21 +762,24 @@
         };
 
         // =====================================================================
-        // 4. ATOMIC INDEXEDDB STORAGE & BINARY-SAFE VIRTUAL FILESYSTEM
+        // 4. FAST-TIMEOUT INDEXEDDB & BINARY-SAFE VIRTUAL FILESYSTEM
         // =====================================================================
         const DB_NAME = 'HIND_OS_VFS_v1';
         const DB_VER = 1;
+
+        function withTimeout(promise, ms, fallbackMsg) {
+            return Promise.race([
+                promise,
+                new Promise((_, reject) => setTimeout(() => reject(new Error(fallbackMsg)), ms))
+            ]);
+        }
 
         class IndexedDBDriver {
             constructor() { this.db = null; this.name = 'indexeddb'; }
             open() {
                 if (this.db) return Promise.resolve(this.db);
                 if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB unavailable'));
-                return new Promise((resolve, reject) => {
-                    let settled = false;
-                    const timer = setTimeout(() => {
-                        if (!settled) { settled = true; reject(new Error('IndexedDB open timeout')); }
-                    }, 1800);
+                return withTimeout(new Promise((resolve, reject) => {
                     try {
                         const req = indexedDB.open(DB_NAME, DB_VER);
                         req.onupgradeneeded = (e) => {
@@ -791,39 +792,29 @@
                             }
                         };
                         req.onsuccess = (e) => {
-                            clearTimeout(timer);
-                            if (settled) return;
-                            settled = true;
                             this.db = e.target.result;
                             this.db.onversionchange = () => { this.db.close(); this.db = null; };
                             this.db.onclose = () => { this.db = null; };
                             resolve(this.db);
                         };
-                        req.onerror = () => {
-                            clearTimeout(timer);
-                            if (!settled) { settled = true; reject(req.error || new Error('IndexedDB open failed')); }
-                        };
-                        req.onblocked = () => {
-                            clearTimeout(timer);
-                            if (!settled) { settled = true; reject(new Error('IndexedDB blocked by another tab')); }
-                        };
+                        req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
+                        req.onblocked = () => reject(new Error('IndexedDB blocked'));
                     } catch (err) {
-                        clearTimeout(timer);
-                        if (!settled) { settled = true; reject(err); }
+                        reject(err);
                     }
-                });
+                }), 900, 'IndexedDB timeout');
             }
             normErr(err) {
-                if (err && err.name === 'QuotaExceededError') return new Error('Storage quota exceeded. Empty Recycle Bin or delete unused files.');
-                return err || new Error('Database transaction aborted.');
+                if (err && err.name === 'QuotaExceededError') return new Error('Storage quota exceeded.');
+                return err || new Error('Database transaction failed.');
             }
             async getNode(path) {
                 const db = await this.open();
-                return new Promise((res, rej) => {
+                return withTimeout(new Promise((res, rej) => {
                     const req = db.transaction('nodes', 'readonly').objectStore('nodes').get(path);
                     req.onsuccess = () => res(req.result || null);
                     req.onerror = () => rej(this.normErr(req.error));
-                });
+                }), 900, 'Read timeout');
             }
             async getAllNodes() {
                 const db = await this.open();
@@ -845,7 +836,7 @@
                 const db = await this.open();
                 const stores = ['nodes'];
                 if (putTrash.length || deleteTrashIds.length) stores.push('trash');
-                return new Promise((res, rej) => {
+                return withTimeout(new Promise((res, rej) => {
                     const tx = db.transaction(stores, 'readwrite');
                     const ns = tx.objectStore('nodes');
                     for (const n of putNodes) ns.put(n);
@@ -858,7 +849,7 @@
                     tx.oncomplete = () => res(true);
                     tx.onerror = () => rej(this.normErr(tx.error));
                     tx.onabort = () => rej(this.normErr(tx.error));
-                });
+                }), 1200, 'Write timeout');
             }
             async getAllTrash() {
                 const db = await this.open();
@@ -942,15 +933,16 @@
                         const idb = new IndexedDBDriver();
                         await idb.open();
                         this.driver = idb;
-                    } catch (err) {
+                        if (!(await this.driver.getNode('C:/'))) await this.seed();
+                    } catch (_) {
                         this.driver = new MemoryDriver();
-                        eventBus.emit('system:warning', { title: 'Temporary Memory Storage', message: `Using memory VFS (${err.message}).` });
+                        await this.seed();
                     }
                 } else {
                     this.driver = new MemoryDriver();
+                    await this.seed();
                 }
                 stateManager.runtime.storageBackend = this.driver.name;
-                if (!(await this.driver.getNode('C:/'))) await this.seed();
                 return this.driver.name;
             },
             async seed() {
@@ -966,7 +958,7 @@
                         dir('C:/Users/User/Desktop'), dir('C:/Users/User/Documents'), dir('C:/Users/User/Downloads'),
                         dir('C:/Users/User/Pictures'), dir('C:/Users/User/Media'),
                         dir('D:/'), dir('D:/Projects'), dir('Z:/'), dir('Z:/Imported'),
-                        txt('C:/Users/User/Desktop/Welcome_HIND_OS.txt', 'Welcome to HIND OS — Your Installable Hybrid Operating Environment!\n\nFeatures:\n• Windows 11 + macOS hybrid interface with Top Menu Bar, Floating Dock, Touch Launcher, and Multi-User PIN Lock Screen.\n• Persistent IndexedDB Virtual Filesystem (C:/, D:/, Z:/Imported) with binary-safe phone file import & export.\n• EXE Runner (DOS WebAssembly emulator + Termux Box64/Wine native launcher).\n• Phone Apps Launcher, Code Studio, App Store, File Explorer, Notepad, Paint, Calculator, Terminal, Browser, Photos, and Media Player.'),
+                        txt('C:/Users/User/Desktop/Welcome_HIND_OS.txt', 'Welcome to HIND OS — Your Hybrid Operating Environment!\n\nFeatures:\n• Windows 11 + macOS hybrid interface with Top Menu Bar, Floating Dock, Touch Launcher, and Multi-User PIN Lock Screen.\n• Persistent Virtual Filesystem (C:/, D:/, Z:/Imported) with binary-safe phone file import & export.\n• EXE Runner (DOS WebAssembly emulator + Termux Box64/Wine native launcher).\n• Phone Apps Launcher, Code Studio, App Store, File Explorer, Notepad, Paint, Calculator, Terminal, Browser, Photos, and Media Player.'),
                         txt('C:/Users/User/Documents/notes.txt', 'HIND OS Personal Notes\nAll changes are saved automatically.')
                     ]
                 });
@@ -1001,7 +993,7 @@
                     cur = cur.endsWith('/') ? `${cur}${parts[i]}` : `${cur}/${parts[i]}`;
                     const ex = await this.driver.getNode(cur);
                     if (ex) {
-                        if (ex.type !== 'dir') throw new Error(`Cannot create directory: a file already exists at "${cur}"`);
+                        if (ex.type !== 'dir') throw new Error(`Cannot create directory: file exists at "${cur}"`);
                     } else {
                         create.push({ path: cur, parent: this.getParentPath(cur), name: parts[i], type: 'dir', mimeType: 'inode/directory', size: 0, blob: null, createdAt: now, updatedAt: now });
                     }
@@ -1605,4 +1597,8 @@
                                         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;">
                                             <button type="button" data-nav="C:/" class="card-box" style="text-align:left;cursor:pointer;color:var(--text-primary);"><div style="font-size:1.5rem;">💽</div><div style="font-weight:700;margin-top:6px;">System Volume (C:)</div><div style="font-size:0.74rem;color:var(--text-secondary);">HIND OS User Folders</div></button>
                                             <button type="button" data-nav="D:/" class="card-box" style="text-align:left;cursor:pointer;color:var(--text-primary);"><div style="font-size:1.5rem;">🗄️</div><div style="font-weight:700;margin-top:6px;">Data &amp; Code (D:)</div><div style="font-size:0.74rem;color:var(--text-secondary);">Projects &amp; Scripts</div></button>
-                                            <button type="button" data-nav="Z:/Imported" class="card-box" style="text-align:left;cursor:pointer;color:var(--text-primary);"><div style="font-size:1.5rem;">📲</div><div style="font-weight:700;margin-top:6px;">Phone Storage (Z:)</div><div style="font-size:0.74rem;color:var(--text-secondary);">Import &am
+                                            <button type="button" data-nav="Z:/Imported" class="card-box" style="text-align:left;cursor:pointer;color:var(--text-primary);"><div style="font-size:1.5rem;">📲</div><div style="font-weight:700;margin-top:6px;">Phone Storage (Z:)</div><div style="font-size:0.74rem;color:var(--text-secondary);">Import &amp; Export Device Files</div></button>
+                                        </div>
+                                    ` : items.length === 0 ? `<div style="text-align:center;padding:30px;color:var(--text-secondary);font-size:0.82rem;">Folder is empty. Tap <strong>📥 Import</strong> to load phone files.</div>` : `
+                                        <div class="file-grid">
+                                            ${items.map((n) => `<button type="button" data-node="${escapeHtml(n.path)}" class="file-tile ${sel === n.path ? 'selected' : ''}"><span style="font-size:1.8rem;">${getGlyph(n)}</span><span style="font-size:0.75rem;word-break:break-word;">${escapeHtml(n.name)}</span></button>`).joi
