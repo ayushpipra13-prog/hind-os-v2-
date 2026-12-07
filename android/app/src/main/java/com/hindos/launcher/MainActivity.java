@@ -1,3 +1,4 @@
+```java
 package com.hindos.launcher;
 
 import android.annotation.SuppressLint;
@@ -166,5 +167,36 @@ public class MainActivity extends Activity {
         public boolean launchTermuxX11() {
             return launchAndroidApp("com.termux");
         }
+
+        /**
+         * Launches a Windows .exe file via Termux RUN_COMMAND intent using Box64 + Wine
+         * and opens Termux:X11 display if installed.
+         */
+        @JavascriptInterface
+        public boolean runExeInTermux(String linuxExePath) {
+            try {
+                Intent intent = new Intent();
+                intent.setClassName("com.termux", "com.termux.app.RunCommandService");
+                intent.setAction("com.termux.RUN_COMMAND");
+                intent.putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash");
+                String safePath = linuxExePath.replace("\"", "\\\"");
+                String cmd = "export DISPLAY=:0; termux-x11 :0 >/dev/null 2>&1 & sleep 1; box64 wine \"" + safePath + "\"";
+                intent.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", new String[]{"-c", cmd});
+                intent.putExtra("com.termux.RUN_COMMAND_BACKGROUND", false);
+                startService(intent);
+
+                Intent x11 = getPackageManager().getLaunchIntentForPackage("com.termux.x11");
+                if (x11 != null) {
+                    startActivity(x11);
+                } else {
+                    launchAndroidApp("com.termux");
+                }
+                return true;
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Termux RUN_COMMAND failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                return false;
+            }
+        }
     }
 }
+```
