@@ -1,4 +1,3 @@
-```java
 package com.hindos.launcher;
 
 import android.annotation.SuppressLint;
@@ -168,10 +167,6 @@ public class MainActivity extends Activity {
             return launchAndroidApp("com.termux");
         }
 
-        /**
-         * Launches a Windows .exe file via Termux RUN_COMMAND intent using Box64 + Wine
-         * and opens Termux:X11 display if installed.
-         */
         @JavascriptInterface
         public boolean runExeInTermux(String linuxExePath) {
             try {
@@ -193,10 +188,9 @@ public class MainActivity extends Activity {
                 }
                 return true;
             } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Termux RUN_COMMAND failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Termux error: " + e.getMessage(), Toast.LENGTH_LONG).show());
                 return false;
             }
         }
     }
 }
-```
