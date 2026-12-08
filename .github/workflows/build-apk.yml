@@ -18,22 +18,8 @@ distribution: 'temurin'
 run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
 ​- name: Generate App Launcher Icon from logo.png
 run: |
-python3 -c '
-import os
-from PIL import Image
-sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
-if os.path.exists("logo.png"):
-im = Image.open("logo.png").convert("RGBA")
-w, h = im.size
-side = min(w, h)
-im = im.crop(((w - side) // 2, (h - side) // 2, (w + side) // 2, (h + side) // 2))
-else:
-im = Image.new("RGBA", (512, 512), (0, 120, 212, 255))
-for folder, px in sizes.items():
-out_dir = os.path.join("android/app/src/main/res", folder)
-os.makedirs(out_dir, exist_ok=True)
-im.resize((px, px), Image.Resampling.LANCZOS).save(os.path.join(out_dir, "ic_launcher.png"))
-'
+pip install -q pillow || sudo apt-get install -y -qq python3-pil
+python3 -c 'import os; from PIL import Image; sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}; im = Image.open("logo.png").convert("RGBA") if os.path.exists("logo.png") else Image.new("RGBA", (512, 512), (0, 120, 212, 255)); w, h = im.size; s = min(w, h); im = im.crop(((w - s) // 2, (h - s) // 2, (w + s) // 2, (h + s) // 2)); [os.makedirs(f"android/app/src/main/res/{f}", exist_ok=True) or im.resize((px, px), Image.Resampling.LANCZOS).save(f"android/app/src/main/res/{f}/ic_launcher.png") for f, px in sizes.items()]'
 ​- name: Verify & Copy HIND_OS.html into Android Assets
 run: |
 grep -q "</html>" HIND_OS.html || (echo "ERROR: HIND_OS.html is incomplete!" && exit 1)
