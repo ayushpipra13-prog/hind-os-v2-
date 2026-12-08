@@ -1,41 +1,52 @@
 name: Build HIND OS Android APK
-
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
-
-jobs:
-  build-apk:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Accept Android SDK Licenses
-        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
-
-      - name: Verify & Copy HIND_OS.html into Android Assets
-        run: |
-          grep -q "</html>" HIND_OS.html || (echo "ERROR: HIND_OS.html is incomplete (missing </html>)!" && exit 1)
-          mkdir -p android/app/src/main/assets
-          cp -f HIND_OS.html android/app/src/main/assets/index.html
-
-      - name: Build Debug APK
-        working-directory: android
-        run: |
-          gradle wrapper --gradle-version 8.5
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-
-      - name: Upload HIND-OS.apk Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: HIND-OS-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+​on:
+push:
+branches: [ main ]
+workflow_dispatch:
+​jobs:
+build-apk:
+runs-on: ubuntu-latest
+steps:
+- name: Checkout Repository
+uses: actions/checkout@v4
+​- name: Set up JDK 17
+uses: actions/setup-java@v4
+with:
+java-version: '17'
+distribution: 'temurin'
+​- name: Accept Android SDK Licenses
+run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+​- name: Generate App Launcher Icon from logo.png
+run: |
+python3 -c '
+import os
+from PIL import Image
+sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
+if os.path.exists("logo.png"):
+im = Image.open("logo.png").convert("RGBA")
+w, h = im.size
+side = min(w, h)
+im = im.crop(((w - side) // 2, (h - side) // 2, (w + side) // 2, (h + side) // 2))
+else:
+im = Image.new("RGBA", (512, 512), (0, 120, 212, 255))
+for folder, px in sizes.items():
+out_dir = os.path.join("android/app/src/main/res", folder)
+os.makedirs(out_dir, exist_ok=True)
+im.resize((px, px), Image.Resampling.LANCZOS).save(os.path.join(out_dir, "ic_launcher.png"))
+'
+​- name: Verify & Copy HIND_OS.html into Android Assets
+run: |
+grep -q "</html>" HIND_OS.html || (echo "ERROR: HIND_OS.html is incomplete!" && exit 1)
+mkdir -p android/app/src/main/assets
+cp -f HIND_OS.html android/app/src/main/assets/index.html
+​- name: Build Debug APK
+working-directory: android
+run: |
+gradle wrapper --gradle-version 8.5
+chmod +x gradlew
+./gradlew assembleDebug --no-daemon
+​- name: Upload HIND-OS.apk Artifact
+uses: actions/upload-artifact@v4
+with:
+name: HIND-OS-Android-APK
+path: android/app/build/outputs/apk/debug/app-debug.apk
