@@ -1,7 +1,7 @@
 name: Build HIND OS Android APK
 ​on:
 push:
-branches: [ main ]
+branches: [ main, master ]
 workflow_dispatch:
 ​jobs:
 build-apk:
@@ -16,22 +16,24 @@ java-version: '17'
 distribution: 'temurin'
 ​- name: Accept Android SDK Licenses
 run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
-​- name: Generate App Launcher Icon from logo.png
+​- name: Set App Launcher Icon from logo.png
 run: |
-pip install -q pillow || sudo apt-get install -y -qq python3-pil
-python3 -c 'import os; from PIL import Image; sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}; im = Image.open("logo.png").convert("RGBA") if os.path.exists("logo.png") else Image.new("RGBA", (512, 512), (0, 120, 212, 255)); w, h = im.size; s = min(w, h); im = im.crop(((w - s) // 2, (h - s) // 2, (w + s) // 2, (h + s) // 2)); [os.makedirs(f"android/app/src/main/res/{f}", exist_ok=True) or im.resize((px, px), Image.Resampling.LANCZOS).save(f"android/app/src/main/res/{f}/ic_launcher.png") for f, px in sizes.items()]'
+mkdir -p android/app/src/main/res/mipmap-xxxhdpi
+if [ -f "logo.png" ]; then
+cp -f logo.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+fi
 ​- name: Verify & Copy HIND_OS.html into Android Assets
 run: |
 grep -q "</html>" HIND_OS.html || (echo "ERROR: HIND_OS.html is incomplete!" && exit 1)
 mkdir -p android/app/src/main/assets
 cp -f HIND_OS.html android/app/src/main/assets/index.html
-​- name: Build Debug APK
+​- name: Generate Gradle Wrapper & Build Debug APK
 working-directory: android
 run: |
 gradle wrapper --gradle-version 8.5
 chmod +x gradlew
-./gradlew assembleDebug --no-daemon
-​- name: Upload HIND-OS.apk Artifact
+./gradlew assembleDebug
+​- name: Upload HIND OS APK
 uses: actions/upload-artifact@v4
 with:
 name: HIND-OS-Android-APK
