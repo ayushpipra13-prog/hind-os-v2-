@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="HIND OS">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="application-name" content="HIND OS">
-    <meta name="description" content="HIND OS — Installable Windows 11 + macOS Hybrid Mobile & Desktop Operating Environment">
+    <meta name="description" content="HIND OS — Hybrid Mobile & Desktop Operating Environment with .HND App SDK & Package Installer">
     <title>HIND OS — Hybrid Operating Environment</title>
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f97316'/%3E%3Cstop offset='50%25' stop-color='%230078d4'/%3E%3Cstop offset='100%25' stop-color='%2310b981'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='192' height='192' rx='42' fill='url(%23g)'/%3E%3Ctext x='96' y='132' font-family='system-ui,sans-serif' font-size='112' font-weight='800' fill='%23ffffff' text-anchor='middle'%3EH%3C/text%3E%3C/svg%3E">
@@ -341,7 +341,7 @@
                 <div class="boot-logo" aria-hidden="true">H</div>
                 <div>
                     <h1 id="boot-os-name" class="boot-title">HIND OS</h1>
-                    <p class="boot-subtitle">Windows 11 + macOS Hybrid Mobile &amp; Desktop OS</p>
+                    <p class="boot-subtitle">Hybrid Mobile &amp; Desktop OS • .HND App Runtime</p>
                 </div>
             </div>
             <div class="boot-progress-track"><div id="boot-progress-fill" class="boot-progress-fill" style="width:10%"></div></div>
@@ -395,20 +395,21 @@
 
         <input id="global-file-import" type="file" multiple class="hidden">
         <input id="global-wallpaper-import" type="file" accept="image/*" class="hidden">
+        <input id="global-hnd-import" type="file" accept=".hnd,.json" multiple class="hidden">
 
         <!-- macOS-Inspired Hybrid Top Menu Bar -->
         <header id="hind-menubar" class="macos-menubar">
             <div class="menubar-group">
                 <button type="button" id="mb-brand" class="menubar-item" style="font-weight:800;color:var(--accent);">❖ HIND OS</button>
                 <button type="button" id="mb-app-name" class="menubar-item" style="font-weight:700;">Desktop</button>
-                <button type="button" id="mb-phoneapps" class="menubar-item">📱 Phone Apps</button>
-                <button type="button" id="mb-exerunner" class="menubar-item">⚙️ .EXE Runner</button>
+                <button type="button" id="mb-hndinstaller" class="menubar-item">📦 .HND Installer</button>
+                <button type="button" id="mb-code" class="menubar-item">💻 .HND Studio</button>
                 <button type="button" id="mb-store" class="menubar-item hide-sm">App Store</button>
-                <button type="button" id="mb-code" class="menubar-item hide-sm">Code Studio</button>
+                <button type="button" id="mb-phoneapps" class="menubar-item hide-sm">📱 Phone Apps</button>
                 <button type="button" id="mb-term" class="menubar-item hide-sm">Terminal</button>
             </div>
             <div class="menubar-group">
-                <button type="button" id="mb-install-app" class="menubar-item hidden" style="background:var(--accent);color:#fff;font-weight:700;">📲 Install App</button>
+                <button type="button" id="mb-install-app" class="menubar-item hidden" style="background:var(--accent);color:#fff;font-weight:700;">📲 Install OS</button>
                 <button type="button" id="mb-user-badge" class="menubar-item" title="Switch User / Lock">👤 Admin</button>
                 <button type="button" id="mb-lock" class="menubar-item" title="Lock Screen">🔒 Lock</button>
             </div>
@@ -419,7 +420,7 @@
 
             <div id="tablet-launcher-layer" class="tablet-launcher-layer hidden">
                 <div class="tablet-launcher-header">
-                    <div><h2 style="margin:0;font-size:1.15rem;">HIND OS Touch Launcher</h2><p style="margin:2px 0 0;font-size:0.78rem;color:#cbd5e1;">Tap any app icon to open full-screen</p></div>
+                    <div><h2 style="margin:0;font-size:1.15rem;">HIND OS Touch Launcher</h2><p style="margin:2px 0 0;font-size:0.78rem;color:#cbd5e1;">Tap any app or installed .HND game to open full-screen</p></div>
                     <button id="btn-tablet-exit" type="button" class="btn">Desktop Mode</button>
                 </div>
                 <div id="tablet-apps-grid" class="tablet-apps-grid"></div>
@@ -521,7 +522,7 @@
         // =====================================================================
         // 2. STATE MANAGER, MULTI-USER AUTH & THEME SERVICE
         // =====================================================================
-        const SETTINGS_KEY = 'hind_os_settings_v1';
+        const SETTINGS_KEY = 'hind_os_settings_v2';
         const isMobileViewport = () => window.innerWidth <= 768;
 
         const DEFAULT_USERS = [
@@ -548,7 +549,8 @@
             lockOnBoot: true,
             users: DEFAULT_USERS,
             activeUserId: 'u-admin',
-            installedPlugins: ['plugin-sysmon', 'plugin-jsonfmt'],
+            installedPlugins: ['plugin-pomodoro'],
+            installedHndApps: [],
             customWebApps: [],
             desktopIconPositions: {}
         };
@@ -763,7 +765,7 @@
         // =====================================================================
         // 4. FAST-TIMEOUT INDEXEDDB & BINARY-SAFE VIRTUAL FILESYSTEM
         // =====================================================================
-        const DB_NAME = 'HIND_OS_VFS_v1';
+        const DB_NAME = 'HIND_OS_VFS_v2';
         const DB_VER = 1;
 
         function withTimeout(promise, ms, fallbackMsg) {
@@ -947,17 +949,33 @@
             async seed() {
                 const now = Date.now();
                 const dir = (path) => ({ path, parent: this.getParentPath(path), name: this.getBaseName(path), type: 'dir', mimeType: 'inode/directory', size: 0, blob: null, createdAt: now, updatedAt: now });
-                const txt = (path, content) => {
-                    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-                    return { path, parent: this.getParentPath(path), name: this.getBaseName(path), type: 'file', mimeType: 'text/plain', size: blob.size, blob, createdAt: now, updatedAt: now };
+                const txt = (path, content, mime = 'text/plain;charset=utf-8') => {
+                    const blob = new Blob([content], { type: mime });
+                    return { path, parent: this.getParentPath(path), name: this.getBaseName(path), type: 'file', mimeType: mime, size: blob.size, blob, createdAt: now, updatedAt: now };
                 };
+
+                const sampleHndGame = JSON.stringify({
+                    format: 'HIND_OS_PACKAGE',
+                    formatVersion: 1,
+                    id: 'hnd_brick_breaker',
+                    name: 'Brick Breaker',
+                    icon: '🧱',
+                    version: '1.0.0',
+                    author: 'HIND SDK',
+                    category: 'Game',
+                    width: 440,
+                    height: 480,
+                    html: '<!DOCTYPE html><html><body style="margin:0;background:#070b14;color:#fff;font-family:system-ui;display:flex;flex-direction:column;height:100vh;"><div style="padding:8px 12px;display:flex;justify-content:space-between;background:#111827;font-size:13px;"><strong id="sc">SCORE: 0</strong><span>Drag paddle to play!</span></div><canvas id="c" style="flex:1;width:100%;touch-action:none;"></canvas><script>const c=document.getElementById("c"),x=c.getContext("2d");let px=180,bx=200,by=240,vx=3.2,vy=-3.4,sc=0,bricks=[];function init(){bricks=[];for(let r=0;r<4;r++)for(let col=0;col<6;col++)bricks.push({x:18+col*66,y:24+r*26,w:58,h:18,alive:true});}init();c.addEventListener("pointermove",e=>{const r=c.getBoundingClientRect();px=(e.clientX-r.left)*(c.width/r.width)-45;});function loop(){c.width=c.clientWidth||400;c.height=c.clientHeight||360;x.fillStyle="#070b14";x.fillRect(0,0,c.width,c.height);bx+=vx;by+=vy;if(bx<8||bx>c.width-8)vx*=-1;if(by<8)vy*=-1;if(by>c.height-26&&bx>px&&bx<px+90){vy=-Math.abs(vy);}if(by>c.height){bx=c.width/2;by=220;vy=-3.4;sc=0;document.getElementById("sc").textContent="SCORE: 0";init();}x.fillStyle="#38bdf8";x.fillRect(px,c.height-18,90,10);x.fillStyle="#f97316";x.beginPath();x.arc(bx,by,8,0,Math.PI*2);x.fill();bricks.forEach(b=>{if(!b.alive)return;x.fillStyle="#10b981";x.fillRect(b.x,b.y,b.w,b.h);if(bx>b.x&&bx<b.x+b.w&&by>b.y&&by<b.y+b.h){b.alive=false;vy*=-1;sc+=50;document.getElementById("sc").textContent="SCORE: "+sc;}});requestAnimationFrame(loop);}loop();<\/script></body></html>'
+                }, null, 2);
+
                 await this.driver.atomicBatch({
                     putNodes: [
                         dir('C:/'), dir('C:/System'), dir('C:/Users'), dir('C:/Users/User'),
                         dir('C:/Users/User/Desktop'), dir('C:/Users/User/Documents'), dir('C:/Users/User/Downloads'),
                         dir('C:/Users/User/Pictures'), dir('C:/Users/User/Media'),
-                        dir('D:/'), dir('D:/Projects'), dir('Z:/'), dir('Z:/Imported'),
-                        txt('C:/Users/User/Desktop/Welcome_HIND_OS.txt', 'Welcome to HIND OS — Your Hybrid Operating Environment!\n\nFeatures:\n• Windows 11 + macOS hybrid interface with Top Menu Bar, Floating Dock, Touch Launcher, and Multi-User PIN Lock Screen.\n• Persistent Virtual Filesystem (C:/, D:/, Z:/Imported) with binary-safe phone file import & export.\n• EXE Runner (DOS WebAssembly emulator + Termux Box64/Wine native launcher).\n• Phone Apps Launcher, Code Studio, App Store, File Explorer, Notepad, Paint, Calculator, Terminal, Browser, Photos, and Media Player.'),
+                        dir('D:/'), dir('D:/Projects'), dir('D:/Packages'), dir('Z:/'), dir('Z:/Imported'),
+                        txt('C:/Users/User/Desktop/Welcome_HIND_OS.txt', 'Welcome to HIND OS — Your Hybrid Operating Environment!\n\nHow to build & install your own .HND apps & games:\n1. Open "💻 .HND Studio" from the top bar or Desktop.\n2. Write HTML/CSS/JS (or pick a built-in template), set App Name & Icon, and tap "📦 Build & Install .HND".\n3. Your app immediately appears on the HIND OS Desktop & Touch Launcher, and is saved in D:/Packages/ as a shareable .hnd file!'),
+                        txt('D:/Packages/BrickBreaker.hnd', sampleHndGame, 'application/vnd.hindos.package+json'),
                         txt('C:/Users/User/Documents/notes.txt', 'HIND OS Personal Notes\nAll changes are saved automatically.')
                     ]
                 });
@@ -1221,7 +1239,7 @@
         }
 
         // =====================================================================
-        // 5. PROCESS, WINDOW & APPLICATION MANAGERS
+        // 5. PROCESS, WINDOW & APPLICATION MANAGERS + .HND PACKAGE ENGINE
         // =====================================================================
         const processManager = {
             procs: new Map(), nextPid: 1000,
@@ -1440,6 +1458,110 @@
             listRegistered() { return Array.from(this.apps.values()); }
         };
 
+        // Native .HND Package Manager & Runtime Engine
+        const hndPackageManager = {
+            parsePackage(rawJson) {
+                let pkg;
+                try {
+                    pkg = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+                } catch (_) {
+                    throw new Error('Invalid .HND package format (must be valid HIND OS JSON package).');
+                }
+                if (!pkg || pkg.format !== 'HIND_OS_PACKAGE' || !pkg.name || !pkg.html) {
+                    throw new Error('Corrupted .HND file: missing HIND_OS_PACKAGE signature, name, or app bundle.');
+                }
+                const cleanId = pkg.id || ('hnd_' + pkg.name.toLowerCase().replace(/[^a-z0-9]+/g, '_'));
+                return {
+                    format: 'HIND_OS_PACKAGE',
+                    formatVersion: 1,
+                    id: cleanId,
+                    name: String(pkg.name).slice(0, 40),
+                    icon: String(pkg.icon || '📦').slice(0, 8),
+                    version: String(pkg.version || '1.0.0'),
+                    author: String(pkg.author || 'HIND Developer'),
+                    category: String(pkg.category || 'App'),
+                    width: Number(pkg.width) || 680,
+                    height: Number(pkg.height) || 460,
+                    html: String(pkg.html),
+                    installedAt: Date.now()
+                };
+            },
+
+            registerHndApp(pkg) {
+                applicationManager.register({
+                    id: pkg.id,
+                    name: pkg.name,
+                    icon: pkg.icon || '📦',
+                    version: pkg.version || '1.0.0',
+                    desktopShortcut: true,
+                    isHndPackage: true,
+                    windowDefaults: { width: pkg.width || 680, height: pkg.height || 460 },
+                    entryPoint(container, { windowApi }) {
+                        windowApi.setTitle(`${pkg.name} (.HND ${pkg.category})`);
+                        container.innerHTML = `
+                            <div class="app-toolbar" style="justify-content:space-between;min-height:34px;">
+                                <div style="display:flex;align-items:center;gap:6px;font-size:0.76rem;">
+                                    <span>${escapeHtml(pkg.icon)}</span>
+                                    <strong>${escapeHtml(pkg.name)}</strong>
+                                    <span class="badge">v${escapeHtml(pkg.version)} • .HND</span>
+                                </div>
+                                <div style="display:flex;gap:6px;">
+                                    <button type="button" data-hnd-act="reload" class="btn" style="padding:3px 9px;font-size:0.74rem;">🔄 Restart App</button>
+                                    <button type="button" data-hnd-act="edit" class="btn" style="padding:3px 9px;font-size:0.74rem;">✏️ Edit in Studio</button>
+                                </div>
+                            </div>
+                            <iframe id="hnd-frame" sandbox="allow-scripts allow-forms allow-modals" style="flex:1;width:100%;border:none;background:#090d16;"></iframe>
+                        `;
+                        const iframe = container.querySelector('#hnd-frame');
+                        iframe.srcdoc = pkg.html;
+
+                        container.querySelector('[data-hnd-act="reload"]').onclick = () => {
+                            iframe.srcdoc = pkg.html;
+                        };
+                        container.querySelector('[data-hnd-act="edit"]').onclick = () => {
+                            applicationManager.launch('codeStudio', { editPkg: pkg });
+                        };
+                    }
+                });
+            },
+
+            async installPackage(rawJson, { saveToVfs = true } = {}) {
+                const pkg = this.parsePackage(rawJson);
+                const list = [...(stateManager.get('installedHndApps') || [])];
+                const idx = list.findIndex((x) => x.id === pkg.id);
+                if (idx >= 0) list[idx] = pkg;
+                else list.push(pkg);
+
+                stateManager.set('installedHndApps', list);
+                this.registerHndApp(pkg);
+
+                if (saveToVfs) {
+                    try {
+                        await vfs.ensureDir('D:/Packages');
+                        const safeFile = pkg.name.replace(/[^a-zA-Z0-9_-]/g, '_') + '.hnd';
+                        await vfs.writeFile(`D:/Packages/${safeFile}`, JSON.stringify(pkg, null, 2), { mimeType: 'application/vnd.hindos.package+json' });
+                    } catch (_) {}
+                }
+                eventBus.emit('hnd:changed', list);
+                return pkg;
+            },
+
+            uninstallPackage(pkgId) {
+                const next = (stateManager.get('installedHndApps') || []).filter((x) => x.id !== pkgId);
+                stateManager.set('installedHndApps', next);
+                applicationManager.apps.delete(pkgId);
+                eventBus.emit('apps:registered');
+                eventBus.emit('hnd:changed', next);
+            },
+
+            restoreAllInstalled() {
+                const list = stateManager.get('installedHndApps') || [];
+                for (const pkg of list) {
+                    try { this.registerHndApp(pkg); } catch (_) {}
+                }
+            }
+        };
+
         // =====================================================================
         // 6. UI HELPERS & SAFE MATH PARSER
         // =====================================================================
@@ -1451,10 +1573,10 @@
             if (!n) return '📄';
             if (n.type === 'dir') return '📁';
             const nm = (n.name || '').toLowerCase(), mm = (n.mimeType || '').toLowerCase();
+            if (nm.endsWith('.hnd')) return '📦';
             if (mm.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/.test(nm)) return '🖼️';
             if (mm.startsWith('audio/') || /\.(mp3|wav|ogg|m4a)$/.test(nm)) return '🎵';
             if (mm.startsWith('video/') || /\.(mp4|webm|mkv)$/.test(nm)) return '🎬';
-            if (/\.(exe|dll|msi|com|bat)$/.test(nm)) return '⚙️';
             if (/\.(html|htm)$/.test(nm)) return '🌐';
             return '📄';
         }
@@ -1528,24 +1650,23 @@
         }
 
         // =====================================================================
-        // 7. ALL 17 BUILT-IN & STORE APPLICATIONS
+        // 7. ALL BUILT-IN APPLICATIONS + .HND SDK & PACKAGE INSTALLER
         // =====================================================================
         function registerAllApplications() {
             // 1. FILE EXPLORER
             applicationManager.register({
-                id: 'explorer', name: 'File Explorer', icon: '📁', version: '1.3.0', pinned: true, desktopShortcut: true,
+                id: 'explorer', name: 'File Explorer', icon: '📁', version: '2.0.0', pinned: true, desktopShortcut: true,
                 windowDefaults: { width: 740, height: 460 },
                 entryPoint(container, { params = {}, windowApi }) {
-                    let cur = params.path || 'This PC', sel = null, q = '', sortBy = 'name', disposed = false;
+                    let cur = params.path || 'This PC', sel = null, q = '', disposed = false;
                     const openNode = (n) => {
                         if (!n) return;
                         if (n.type === 'dir') { cur = n.path; sel = null; q = ''; render(); return; }
                         const nm = n.name.toLowerCase(), mm = (n.mimeType || '').toLowerCase();
-                        if (mm.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/.test(nm)) applicationManager.launch('photos', { filePath: n.path });
+                        if (nm.endsWith('.hnd')) applicationManager.launch('hndInstaller', { filePath: n.path });
+                        else if (mm.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/.test(nm)) applicationManager.launch('photos', { filePath: n.path });
                         else if (mm.startsWith('audio/') || mm.startsWith('video/') || /\.(mp3|wav|ogg|m4a|mp4|webm)$/.test(nm)) applicationManager.launch('mediaPlayer', { filePath: n.path });
-                        else if (/\.(exe|dll|msi|com|bat)$/.test(nm)) applicationManager.launch('exeInspector', { filePath: n.path });
                         else if (/\.(html|htm)$/.test(nm)) applicationManager.launch('browser', { localPath: n.path });
-                        else if (/\.(js|css|json)$/.test(nm)) applicationManager.launch('codeStudio', { filePath: n.path });
                         else applicationManager.launch('notepad', { filePath: n.path });
                     };
                     if (params.openFile) vfs.stat(params.openFile).then((n) => n && openNode(n));
@@ -1558,7 +1679,6 @@
                         let items = [];
                         if (!isRoot) {
                             items = q.trim() ? await fileOperations.search(q.trim(), cur) : await vfs.listDir(cur);
-                            items.sort((a, b) => a.type !== b.type ? (a.type === 'dir' ? -1 : 1) : sortBy === 'size' ? (b.size || 0) - (a.size || 0) : a.name.localeCompare(b.name));
                         }
                         const selNode = sel ? await vfs.stat(sel) : null;
                         container.innerHTML = `
@@ -1581,11 +1701,11 @@
                             <div class="app-split">
                                 <nav class="app-sidebar">
                                     <button type="button" data-nav="This PC" class="sidebar-item ${isRoot ? 'active' : ''}">💻 This PC</button>
+                                    <button type="button" data-nav="D:/Packages" class="sidebar-item ${cur === 'D:/Packages' ? 'active' : ''}">📦 .HND Packages</button>
                                     <button type="button" data-nav="C:/Users/User/Desktop" class="sidebar-item ${cur === 'C:/Users/User/Desktop' ? 'active' : ''}">🖥️ Desktop</button>
                                     <button type="button" data-nav="C:/Users/User/Documents" class="sidebar-item ${cur === 'C:/Users/User/Documents' ? 'active' : ''}">📄 Documents</button>
                                     <button type="button" data-nav="C:/Users/User/Pictures" class="sidebar-item ${cur === 'C:/Users/User/Pictures' ? 'active' : ''}">🖼️ Pictures</button>
                                     <button type="button" data-nav="C:/Users/User/Media" class="sidebar-item ${cur === 'C:/Users/User/Media' ? 'active' : ''}">🎬 Media</button>
-                                    <button type="button" data-nav="D:/Projects" class="sidebar-item ${cur === 'D:/Projects' ? 'active' : ''}">💻 Projects</button>
                                     <div class="ctx-sep"></div>
                                     <button type="button" data-nav="C:/" class="sidebar-item ${cur === 'C:/' ? 'active' : ''}">💽 System (C:)</button>
                                     <button type="button" data-nav="D:/" class="sidebar-item ${cur === 'D:/' ? 'active' : ''}">💽 Data (D:)</button>
@@ -1595,7 +1715,7 @@
                                     ${isRoot ? `
                                         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;">
                                             <button type="button" data-nav="C:/" class="card-box" style="text-align:left;cursor:pointer;color:var(--text-primary);"><div style="font-size:1.5rem;">💽</div><div style="font-weight:700;margin-top:6px;">System Volume (C:)</div><div style="font-size:0.74rem;color:var(--text-secondary);">HIND OS User Folders</div></button>
-                                            <button type="button" data-nav="D:/" class="card-box" style="text-align:left;cursor:pointer;color:var(--text-primary);"><div style="font-size:1.5rem;">🗄️</div><div style="font-weight:700;margin-top:6px;">Data &amp; Code (D:)</div><div style="font-size:0.74rem;color:var(--text-secondary);">Projects &amp; Scripts</div></button>
+                                            <button type="button" data-nav="D:/Packages" class="card-box" style="text-align:left;cursor:pointer;color:var(--text-primary);"><div style="font-size:1.5rem;">📦</div><div style="font-weight:700;margin-top:6px;">.HND App Packages (D:)</div><div style="font-size:0.74rem;color:var(--text-secondary);">Custom Apps &amp; Games (.hnd)</div></button>
                                             <button type="button" data-nav="Z:/Imported" class="card-box" style="text-align:left;cursor:pointer;color:var(--text-primary);"><div style="font-size:1.5rem;">📲</div><div style="font-weight:700;margin-top:6px;">Phone Storage (Z:)</div><div style="font-size:0.74rem;color:var(--text-secondary);">Import &amp; Export Device Files</div></button>
                                         </div>
                                     ` : items.length === 0 ? `<div style="text-align:center;padding:30px;color:var(--text-secondary);font-size:0.82rem;">Folder is empty. Tap <strong>📥 Import</strong> to load phone files.</div>` : `
@@ -1642,9 +1762,265 @@
                 }
             });
 
-            // 2. NOTEPAD
+            // 2. .HND PACKAGE INSTALLER & APP MANAGER
             applicationManager.register({
-                id: 'notepad', name: 'Notepad', icon: '📝', version: '1.3.0', pinned: true, desktopShortcut: true,
+                id: 'hndInstaller', name: '.HND Installer', icon: '📦', version: '2.0.0', pinned: true, desktopShortcut: true,
+                windowDefaults: { width: 680, height: 470 },
+                entryPoint(container, { params = {} }) {
+                    let previewPkg = null;
+                    let errorMsg = '';
+
+                    const loadFromVfsPath = async (p) => {
+                        try {
+                            const raw = await vfs.readFileText(p);
+                            previewPkg = hndPackageManager.parsePackage(raw);
+                            errorMsg = '';
+                        } catch (e) {
+                            previewPkg = null;
+                            errorMsg = e.message;
+                        }
+                        render();
+                    };
+
+                    if (params.filePath) {
+                        loadFromVfsPath(params.filePath);
+                    }
+
+                    const render = () => {
+                        const installedHnd = stateManager.get('installedHndApps') || [];
+                        container.innerHTML = `
+                            <div class="app-toolbar" style="justify-content:space-between;">
+                                <strong>HIND OS Native Package Installer (.hnd)</strong>
+                                <div style="display:flex;gap:6px;">
+                                    <button type="button" id="hnd-pick-file" class="btn btn-primary">📂 Load .hnd File</button>
+                                    <button type="button" id="hnd-open-studio" class="btn">💻 Create New .hnd App</button>
+                                </div>
+                            </div>
+                            <div class="app-main-pane" style="display:flex;flex-direction:column;gap:14px;">
+                                ${errorMsg ? `<div class="card-box" style="border-color:var(--danger);color:#fca5a5;">${escapeHtml(errorMsg)}</div>` : ''}
+
+                                ${previewPkg ? `
+                                    <div class="card-box" style="border-color:var(--accent);display:flex;flex-direction:column;gap:10px;">
+                                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                                            <div style="display:flex;align-items:center;gap:10px;">
+                                                <span style="font-size:2.2rem;">${escapeHtml(previewPkg.icon)}</span>
+                                                <div>
+                                                    <div style="font-weight:800;font-size:1rem;">${escapeHtml(previewPkg.name)}</div>
+                                                    <div style="font-size:0.75rem;color:var(--text-secondary);">By ${escapeHtml(previewPkg.author)} • v${escapeHtml(previewPkg.version)} • ${escapeHtml(previewPkg.category)}</div>
+                                                </div>
+                                            </div>
+                                            <button type="button" id="hnd-do-install" class="btn btn-primary" style="padding:9px 16px;">⬇ Install &amp; Launch</button>
+                                        </div>
+                                    </div>
+                                ` : `
+                                    <div class="card-box" style="font-size:0.8rem;color:var(--text-secondary);">
+                                        Load any <strong><code>.hnd</code></strong> app or game package from your phone (or open <code>D:/Packages/BrickBreaker.hnd</code> in File Explorer) to install it onto your HIND OS Home Screen!
+                                    </div>
+                                `}
+
+                                <div>
+                                    <div style="font-weight:700;font-size:0.84rem;margin-bottom:8px;">Installed .HND Apps &amp; Games (${installedHnd.length})</div>
+                                    ${installedHnd.length === 0 ? `
+                                        <div class="card-box" style="text-align:center;color:var(--text-secondary);font-size:0.78rem;">
+                                            No .HND packages installed yet. Try installing <strong>BrickBreaker.hnd</strong> from <code>D:/Packages/</code> or build your own in <strong>.HND Studio</strong>!
+                                        </div>
+                                    ` : `
+                                        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;">
+                                            ${installedHnd.map((pkg) => `
+                                                <div class="card-box" style="display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+                                                    <div style="display:flex;align-items:center;gap:8px;">
+                                                        <span style="font-size:1.7rem;">${escapeHtml(pkg.icon)}</span>
+                                                        <div style="min-width:0;">
+                                                            <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(pkg.name)}</div>
+                                                            <div style="font-size:0.7rem;color:var(--text-secondary);">v${escapeHtml(pkg.version)} • ${escapeHtml(pkg.category)}</div>
+                                                        </div>
+                                                    </div>
+                                                    <div style="display:flex;gap:6px;">
+                                                        <button type="button" data-hnd-run="${escapeHtml(pkg.id)}" class="btn btn-primary" style="flex:1;">▶ Open</button>
+                                                        <button type="button" data-hnd-exp="${escapeHtml(pkg.id)}" class="btn" title="Export .hnd file">💾</button>
+                                                        <button type="button" data-hnd-del="${escapeHtml(pkg.id)}" class="btn btn-danger" title="Uninstall">🗑️</button>
+                                                    </div>
+                                                </div>
+                                            `).join('')}
+                                        </div>
+                                    `}
+                                </div>
+                            </div>
+                        `;
+
+                        container.querySelector('#hnd-pick-file').onclick = () => {
+                            const inp = document.createElement('input');
+                            inp.type = 'file';
+                            inp.accept = '.hnd,.json';
+                            inp.onchange = async (e) => {
+                                const f = e.target.files && e.target.files[0];
+                                if (!f) return;
+                                try {
+                                    const txt = await f.text();
+                                    previewPkg = hndPackageManager.parsePackage(txt);
+                                    errorMsg = '';
+                                } catch (err) {
+                                    previewPkg = null;
+                                    errorMsg = err.message;
+                                }
+                                render();
+                            };
+                            inp.click();
+                        };
+
+                        container.querySelector('#hnd-open-studio').onclick = () => applicationManager.launch('codeStudio');
+
+                        const instBtn = container.querySelector('#hnd-do-install');
+                        if (instBtn && previewPkg) {
+                            instBtn.onclick = async () => {
+                                const installed = await hndPackageManager.installPackage(previewPkg);
+                                notificationService.toast(`Installed "${installed.name}" (.HND)!`);
+                                previewPkg = null;
+                                render();
+                                applicationManager.launch(installed.id);
+                            };
+                        }
+
+                        container.querySelectorAll('[data-hnd-run]').forEach((b) => {
+                            b.onclick = () => applicationManager.launch(b.dataset.hndRun);
+                        });
+                        container.querySelectorAll('[data-hnd-exp]').forEach((b) => {
+                            b.onclick = () => {
+                                const pkg = (stateManager.get('installedHndApps') || []).find((x) => x.id === b.dataset.hndExp);
+                                if (pkg) {
+                                    const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/vnd.hindos.package+json' });
+                                    downloadService.exportBlob(blob, `${pkg.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.hnd`);
+                                    notificationService.toast(`Exported ${pkg.name}.hnd`);
+                                }
+                            };
+                        });
+                        container.querySelectorAll('[data-hnd-del]').forEach((b) => {
+                            b.onclick = () => {
+                                hndPackageManager.uninstallPackage(b.dataset.hndDel);
+                                notificationService.toast('Uninstalled .HND package');
+                                render();
+                            };
+                        });
+                    };
+
+                    const unsub = eventBus.on('hnd:changed', render);
+                    render();
+                    return () => unsub();
+                }
+            });
+
+            // 3. .HND STUDIO — BUILD, PREVIEW, INSTALL & EXPORT CUSTOM .HND APPS & GAMES
+            applicationManager.register({
+                id: 'codeStudio', name: '.HND Studio', icon: '💻', version: '2.0.0', pinned: true, desktopShortcut: true,
+                windowDefaults: { width: 780, height: 500 },
+                entryPoint(container, { params = {} }) {
+                    const closeSc = '<' + '/script>';
+                    const TEMPLATES = {
+                        game: {
+                            name: 'Space Dodge Game',
+                            icon: '🛸',
+                            category: 'Game',
+                            html: `<!DOCTYPE html>\n<html>\n<body style="margin:0;background:#050814;color:#fff;font-family:system-ui;display:flex;flex-direction:column;height:100vh;">\n  <div style="padding:8px 12px;background:#0f172a;display:flex;justify-content:space-between;font-size:13px;">\n    <strong id="score">SCORE: 0</strong>\n    <span>Tap or drag to steer!</span>\n  </div>\n  <canvas id="game" style="flex:1;width:100%;touch-action:none;"></canvas>\n  <script>\n    const c = document.getElementById('game'), ctx = c.getContext('2d');\n    let px = 180, rocks = [], score = 0, frame = 0;\n    c.addEventListener('pointermove', e => { const r = c.getBoundingClientRect(); px = (e.clientX - r.left) * (c.width / r.width); });\n    function loop() {\n      c.width = c.clientWidth || 400; c.height = c.clientHeight || 340;\n      frame++;\n      if (frame % 25 === 0) rocks.push({ x: Math.random() * c.width, y: -15, r: 12 + Math.random() * 10, vy: 3 + Math.random() * 2 });\n      ctx.fillStyle = '#050814'; ctx.fillRect(0, 0, c.width, c.height);\n      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(px, c.height - 28, 14, 0, Math.PI * 2); ctx.fill();\n      ctx.fillStyle = '#f43f5e';\n      rocks.forEach(rk => {\n        rk.y += rk.vy;\n        ctx.beginPath(); ctx.arc(rk.x, rk.y, rk.r, 0, Math.PI * 2); ctx.fill();\n        if (Math.hypot(rk.x - px, rk.y - (c.height - 28)) < rk.r + 12) { score = 0; rocks = []; }\n      });\n      rocks = rocks.filter(rk => rk.y < c.height + 20);\n      score++; document.getElementById('score').textContent = 'SCORE: ' + Math.floor(score / 10);\n      requestAnimationFrame(loop);\n    }\n    loop();\n  ${closeSc}\n</body>\n</html>`
+                        },
+                        app: {
+                            name: 'My Utility App',
+                            icon: '✨',
+                            category: 'App',
+                            html: `<!DOCTYPE html>\n<html>\n<body style="margin:0;padding:20px;background:#0b1120;color:#f8fafc;font-family:system-ui;">\n  <h2 style="margin-top:0;color:#38bdf8;">Hello from my .HND App!</h2>\n  <p>Edit this HTML, CSS, and JavaScript in <b>.HND Studio</b>, then click <b>Build &amp; Install .HND</b> to install it onto your HIND OS Desktop!</p>\n  <button id="btn" style="padding:10px 18px;border:none;border-radius:10px;background:#0078d4;color:#fff;font-weight:700;cursor:pointer;">Tap Me (0)</button>\n  <script>\n    let count = 0;\n    document.getElementById('btn').onclick = (e) => {\n      count++;\n      e.target.textContent = 'Tap Me (' + count + ')';\n    };\n  ${closeSc}\n</body>\n</html>`
+                        }
+                    };
+
+                    const editPkg = params.editPkg || null;
+                    let appName = editPkg ? editPkg.name : TEMPLATES.game.name;
+                    let appIcon = editPkg ? editPkg.icon : TEMPLATES.game.icon;
+                    let appCat = editPkg ? editPkg.category : TEMPLATES.game.category;
+                    let codeHtml = editPkg ? editPkg.html : TEMPLATES.game.html;
+
+                    container.innerHTML = `
+                        <div class="app-toolbar" style="flex-wrap:wrap;">
+                            <input id="hs-icon" type="text" class="input-field" style="width:44px;text-align:center;" value="${escapeHtml(appIcon)}" title="App Emoji Icon">
+                            <input id="hs-name" type="text" class="input-field" style="width:150px;" value="${escapeHtml(appName)}" placeholder="App / Game Name">
+                            <select id="hs-cat" class="input-field" style="width:92px;">
+                                <option value="Game" ${appCat === 'Game' ? 'selected' : ''}>Game</option>
+                                <option value="App" ${appCat === 'App' ? 'selected' : ''}>App</option>
+                            </select>
+                            <button type="button" data-hs="run" class="btn">▶ Preview</button>
+                            <button type="button" data-hs="install" class="btn btn-primary">📦 Build &amp; Install .HND</button>
+                            <button type="button" data-hs="export" class="btn">💾 Download .hnd</button>
+                            <select id="hs-tpl" class="input-field" style="width:125px;margin-left:auto;">
+                                <option value="">Load Template...</option>
+                                <option value="game">🛸 Arcade Game</option>
+                                <option value="app">✨ Utility App</option>
+                            </select>
+                        </div>
+                        <div class="app-split">
+                            <textarea id="hs-ed" class="selectable mono" spellcheck="false" style="flex:1;padding:12px;border:none;border-right:1px solid var(--border-subtle);background:#090d16;color:#e2e8f0;font-size:0.8rem;line-height:1.45;resize:none;outline:none;">${escapeHtml(codeHtml)}</textarea>
+                            <div style="width:45%;display:flex;flex-direction:column;background:#060911;">
+                                <div style="padding:6px 10px;border-bottom:1px solid var(--border-subtle);font-size:0.74rem;font-weight:700;color:#34d399;">Live .HND App Preview</div>
+                                <iframe id="hs-preview" sandbox="allow-scripts allow-forms" style="flex:1;width:100%;border:none;background:#050814;"></iframe>
+                            </div>
+                        </div>
+                    `;
+
+                    const iconInp = container.querySelector('#hs-icon');
+                    const nameInp = container.querySelector('#hs-name');
+                    const catSel = container.querySelector('#hs-cat');
+                    const ed = container.querySelector('#hs-ed');
+                    const prev = container.querySelector('#hs-preview');
+                    prev.srcdoc = codeHtml;
+
+                    const buildCurrentPackageObj = () => ({
+                        format: 'HIND_OS_PACKAGE',
+                        formatVersion: 1,
+                        id: editPkg ? editPkg.id : ('hnd_' + (nameInp.value.trim() || 'custom').toLowerCase().replace(/[^a-z0-9]+/g, '_')),
+                        name: nameInp.value.trim() || 'My HIND App',
+                        icon: iconInp.value.trim() || '📦',
+                        version: '1.0.0',
+                        author: 'HIND User',
+                        category: catSel.value,
+                        width: 680,
+                        height: 460,
+                        html: ed.value
+                    });
+
+                    container.querySelector('#hs-tpl').onchange = (e) => {
+                        const t = TEMPLATES[e.target.value];
+                        if (!t) return;
+                        iconInp.value = t.icon;
+                        nameInp.value = t.name;
+                        catSel.value = t.category;
+                        ed.value = t.html;
+                        prev.srcdoc = t.html;
+                        e.target.value = '';
+                    };
+
+                    container.querySelector('[data-hs="run"]').onclick = () => {
+                        prev.srcdoc = ed.value;
+                    };
+
+                    container.querySelector('[data-hs="install"]').onclick = async () => {
+                        try {
+                            const pkgObj = buildCurrentPackageObj();
+                            const installed = await hndPackageManager.installPackage(pkgObj, { saveToVfs: true });
+                            notificationService.toast(`Installed "${installed.name}" to HIND OS Desktop!`);
+                            applicationManager.launch(installed.id);
+                        } catch (err) {
+                            notificationService.push('Build Error', err.message);
+                        }
+                    };
+
+                    container.querySelector('[data-hs="export"]').onclick = () => {
+                        const pkgObj = buildCurrentPackageObj();
+                        const blob = new Blob([JSON.stringify(pkgObj, null, 2)], { type: 'application/vnd.hindos.package+json' });
+                        downloadService.exportBlob(blob, `${pkgObj.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.hnd`);
+                        notificationService.toast(`Downloaded ${pkgObj.name}.hnd`);
+                    };
+                }
+            });
+
+            // 4. NOTEPAD
+            applicationManager.register({
+                id: 'notepad', name: 'Notepad', icon: '📝', version: '2.0.0', pinned: true, desktopShortcut: true,
                 windowDefaults: { width: 600, height: 430 },
                 entryPoint(container, { params = {}, windowApi }) {
                     let fp = params.filePath || null;
@@ -1680,9 +2056,9 @@
                 }
             });
 
-            // 3. PAINT
+            // 5. PAINT
             applicationManager.register({
-                id: 'paint', name: 'Paint', icon: '🎨', version: '1.3.0', desktopShortcut: true,
+                id: 'paint', name: 'Paint', icon: '🎨', version: '2.0.0', desktopShortcut: true,
                 windowDefaults: { width: 680, height: 460 },
                 entryPoint(container, { windowApi }) {
                     let tool = 'brush', color = '#38bdf8', size = 4, drawing = false, sx = 0, sy = 0, snap = null;
@@ -1749,9 +2125,9 @@
                 }
             });
 
-            // 4. CALCULATOR
+            // 6. CALCULATOR
             applicationManager.register({
-                id: 'calculator', name: 'Calculator', icon: '🧮', version: '1.3.0', desktopShortcut: true, singleInstance: true,
+                id: 'calculator', name: 'Calculator', icon: '🧮', version: '2.0.0', desktopShortcut: true, singleInstance: true,
                 windowDefaults: { width: 330, height: 450 },
                 entryPoint(container) {
                     let expr = '0';
@@ -1781,16 +2157,16 @@
                 }
             });
 
-            // 5. TERMINAL
+            // 7. TERMINAL (WITH `hnd install` & `hnd list` COMMANDS!)
             applicationManager.register({
-                id: 'terminal', name: 'Terminal', icon: '⌨️', version: '1.3.0', pinned: true, desktopShortcut: true,
+                id: 'terminal', name: 'Terminal', icon: '⌨️', version: '2.0.0', pinned: true, desktopShortcut: true,
                 windowDefaults: { width: 650, height: 420 },
                 entryPoint(container, { params = {}, windowApi }) {
                     let cwd = params.cwd || 'C:/Users/User';
                     container.innerHTML = `
                         <div id="tm-out" class="selectable mono" style="flex:1;padding:12px;background:#070a10;color:#e2e8f0;font-size:0.78rem;line-height:1.5;overflow-y:auto;">
-                            <div style="color:#38bdf8;">${escapeHtml(stateManager.get('osName'))} Shell [v1.3.0] — Virtual Environment CLI</div>
-                            <div style="color:#94a3b8;margin-bottom:8px;">Type "help" for commands (ls, cd, mkdir, touch, cat, echo, cp, mv, rm, apps, processes, storage, open).</div>
+                            <div style="color:#38bdf8;">${escapeHtml(stateManager.get('osName'))} Shell [v2.0.0] — .HND Package &amp; VFS CLI</div>
+                            <div style="color:#94a3b8;margin-bottom:8px;">Type "help" for commands (ls, cd, mkdir, cat, hnd install &lt;file.hnd&gt;, hnd list, open, storage).</div>
                         </div>
                         <div style="height:36px;padding:0 12px;background:#0d121c;border-top:1px solid var(--border-subtle);display:flex;align-items:center;gap:8px;" class="mono">
                             <span id="tm-pr" style="color:#34d399;font-size:0.78rem;">${escapeHtml(cwd)}&gt;</span>
@@ -1806,7 +2182,7 @@
                         const parts = raw.match(/(?:[^\s"]+|"[^"]*")+/g)?.map((s) => s.replace(/^"|"$/g, '')) || [];
                         const cmd = parts[0].toLowerCase(), a = parts.slice(1);
                         try {
-                            if (cmd === 'help') log('Commands: help, clear, pwd, ls [path], cd <path>, mkdir <path>, touch <file>, cat <file>, echo <text> [> file], cp <src> <dest>, mv <src> <dest>, rm <path>, whoami, date, version, apps, processes, storage, open <appId>, exit');
+                            if (cmd === 'help') log('Commands: help, clear, pwd, ls [path], cd <path>, mkdir <path>, touch <file>, cat <file>, echo <text> [> file], cp, mv, rm, hnd install <file.hnd>, hnd list, apps, storage, open <appId>, exit');
                             else if (cmd === 'clear') out.innerHTML = '';
                             else if (cmd === 'pwd') log(cwd);
                             else if (cmd === 'ls') {
@@ -1827,14 +2203,20 @@
                             } else if (cmd === 'cp') { await fileOperations.copy(vfs.normalizePath(a[0], cwd), vfs.normalizePath(a[1], cwd)); log('Copied.'); }
                             else if (cmd === 'mv') { await fileOperations.move(vfs.normalizePath(a[0], cwd), vfs.normalizePath(a[1], cwd)); log('Moved.'); }
                             else if (cmd === 'rm') { await recycleBin.moveToTrash(vfs.normalizePath(a[0], cwd)); log('Moved to Recycle Bin.'); }
-                            else if (cmd === 'whoami') {
-                                const u = (stateManager.get('users') || DEFAULT_USERS).find((x) => x.id === stateManager.get('activeUserId'));
-                                log(u ? u.name : 'Admin');
+                            else if (cmd === 'hnd') {
+                                if (a[0] === 'install' && a[1]) {
+                                    const p = vfs.normalizePath(a[1], cwd);
+                                    const rawHnd = await vfs.readFileText(p);
+                                    const pkg = await hndPackageManager.installPackage(rawHnd, { saveToVfs: false });
+                                    log(`Installed .HND package: ${pkg.name} (${pkg.id})`, '#34d399');
+                                } else if (a[0] === 'list') {
+                                    const list = stateManager.get('installedHndApps') || [];
+                                    log(list.length ? list.map((x) => `${x.id.padEnd(20)} ${x.name} v${x.version}`).join('\n') : 'No .HND packages installed.');
+                                } else {
+                                    log('Usage: hnd install <path/to/app.hnd> | hnd list', '#fbbf24');
+                                }
                             }
-                            else if (cmd === 'date') log(new Date().toString());
-                            else if (cmd === 'version') log(`${stateManager.get('osName')} v1.3.0`);
-                            else if (cmd === 'apps') log(applicationManager.listRegistered().map((x) => `${x.id.padEnd(14)} ${x.name}`).join('\n'));
-                            else if (cmd === 'processes') log(processManager.list().map((p) => `PID ${p.pid}  ${p.appId}`).join('\n') || 'None');
+                            else if (cmd === 'apps') log(applicationManager.listRegistered().map((x) => `${x.id.padEnd(18)} ${x.name}`).join('\n'));
                             else if (cmd === 'storage') { const st = await vfs.stats(); log(`Backend: ${st.backend} | Files: ${st.files} | Dirs: ${st.dirs} | Used: ${fileImporter.formatBytes(st.bytes)}`); }
                             else if (cmd === 'open') { if (!applicationManager.launch(a[0])) log(`Unknown app: ${a[0]}`, '#f87171'); }
                             else if (cmd === 'exit') windowApi.close();
@@ -1845,9 +2227,9 @@
                 }
             });
 
-            // 6. WEB BROWSER
+            // 8. WEB BROWSER
             applicationManager.register({
-                id: 'browser', name: 'Web Browser', icon: '🌐', version: '1.3.0', pinned: true, desktopShortcut: true,
+                id: 'browser', name: 'Web Browser', icon: '🌐', version: '2.0.0', pinned: true, desktopShortcut: true,
                 windowDefaults: { width: 760, height: 480 },
                 entryPoint(container, { params = {}, windowApi }) {
                     let cur = { type: 'home', url: 'hind://home', title: 'New Tab' };
@@ -1904,9 +2286,9 @@
                 }
             });
 
-            // 7. PHOTOS
+            // 9. PHOTOS
             applicationManager.register({
-                id: 'photos', name: 'Photos', icon: '🖼️', version: '1.3.0', desktopShortcut: true,
+                id: 'photos', name: 'Photos', icon: '🖼️', version: '2.0.0', desktopShortcut: true,
                 windowDefaults: { width: 640, height: 440 },
                 entryPoint(container, { params = {}, windowApi }) {
                     let fp = params.filePath || null, objUrl = null, zoom = 1;
@@ -1936,9 +2318,9 @@
                 }
             });
 
-            // 8. MEDIA PLAYER
+            // 10. MEDIA PLAYER
             applicationManager.register({
-                id: 'mediaPlayer', name: 'Media Player', icon: '🎬', version: '1.3.0', desktopShortcut: true,
+                id: 'mediaPlayer', name: 'Media Player', icon: '🎬', version: '2.0.0', desktopShortcut: true,
                 windowDefaults: { width: 600, height: 420 },
                 entryPoint(container, { params = {}, windowApi }) {
                     let fp = params.filePath || null, objUrl = null;
@@ -1960,9 +2342,9 @@
                 }
             });
 
-            // 9. TASK MANAGER
+            // 11. TASK MANAGER
             applicationManager.register({
-                id: 'taskmgr', name: 'Task Manager', icon: '📈', version: '1.3.0', desktopShortcut: true, singleInstance: true,
+                id: 'taskmgr', name: 'Task Manager', icon: '📈', version: '2.0.0', desktopShortcut: true, singleInstance: true,
                 windowDefaults: { width: 600, height: 420 },
                 entryPoint(container) {
                     const render = () => {
@@ -1987,9 +2369,9 @@
                 }
             });
 
-            // 10. SETTINGS
+            // 12. SETTINGS
             applicationManager.register({
-                id: 'settings', name: 'Settings', icon: '⚙️', version: '1.3.0', pinned: true, desktopShortcut: true, singleInstance: true,
+                id: 'settings', name: 'Settings', icon: '⚙️', version: '2.0.0', pinned: true, desktopShortcut: true, singleInstance: true,
                 windowDefaults: { width: 700, height: 470 },
                 entryPoint(container, { params = {} }) {
                     let tab = params.tab || 'appearance';
@@ -2032,7 +2414,7 @@
                                         <h3 style="margin:0;">About ${escapeHtml(s.osName)}</h3>
                                         <div class="card-box" style="display:flex;flex-direction:column;gap:10px;font-size:0.8rem;">
                                             <label>OS Brand Name<div style="display:flex;gap:6px;margin-top:4px;"><input id="st-name" type="text" class="input-field" value="${escapeHtml(s.osName)}"><button type="button" data-sa="osname" class="btn btn-primary">Save</button></div></label>
-                                            <div><strong>HIND OS v1.3.0</strong> — Windows 11 + macOS Hybrid Mobile &amp; Desktop Operating Environment with EXE Runner and Phone Apps Launcher.</div>
+                                            <div><strong>HIND OS v2.0.0</strong> — Hybrid Mobile &amp; Desktop Operating Environment featuring native <code>.HND</code> App &amp; Game Packaging, <code>.HND Studio</code> SDK, and Phone Apps Launcher.</div>
                                         </div>
                                     ` : ''}
                                 </div>
@@ -2085,153 +2467,9 @@
                 }
             });
 
-            // 11. BINARY / .EXE RUNNER (DOS WASM + TERMUX BOX64/WINE LAUNCHER)
+            // 13. STARFIGHTER GAME
             applicationManager.register({
-                id: 'exeInspector', name: 'EXE Runner', icon: '⚙️', version: '1.3.0', pinned: true, desktopShortcut: true,
-                windowDefaults: { width: 640, height: 460 },
-                entryPoint(container, { params = {} }) {
-                    let activePath = params.filePath || null;
-                    let linuxPath = '/sdcard/Download/app.exe';
-                    let dosRunning = false;
-
-                    const render = async () => {
-                        let node = activePath ? await vfs.stat(activePath) : null;
-                        let pe = null;
-                        if (node && node.type === 'file') {
-                            linuxPath = `/sdcard/Download/${node.name}`;
-                            const buf = await vfs.readFileArrayBuffer(node.path);
-                            const b = new Uint8Array(buf);
-                            const hasMZ = b.length >= 64 && b[0] === 0x4D && b[1] === 0x5A;
-                            let arch = 'DOS / Raw Binary';
-                            if (hasMZ) {
-                                try {
-                                    const off = new DataView(buf).getUint32(0x3C, true);
-                                    if (off > 0 && off + 24 <= b.length && b[off] === 0x50 && b[off + 1] === 0x45) {
-                                        const m = new DataView(buf).getUint16(off + 4, true);
-                                        arch = m === 0x8664 ? 'Windows x86_64 (64-bit)' : m === 0x014c ? 'Windows x86 (32-bit)' : `Machine 0x${m.toString(16)}`;
-                                    }
-                                } catch (_) {}
-                            }
-                            pe = { size: b.length, arch };
-                        }
-
-                        const hasBridge = typeof window.HindNative !== 'undefined' && typeof window.HindNative.runExeInTermux === 'function';
-
-                        container.innerHTML = `
-                            <div class="app-toolbar" style="justify-content:space-between;">
-                                <strong>Windows &amp; DOS .exe Runner</strong>
-                                <div style="display:flex;gap:6px;">
-                                    <button type="button" id="ex-imp" class="btn btn-primary">📥 Import .exe File</button>
-                                    ${node ? `<button type="button" id="ex-exp" class="btn">💾 Export</button>` : ''}
-                                </div>
-                            </div>
-                            <div class="app-main-pane" style="display:flex;flex-direction:column;gap:12px;">
-                                ${node && pe ? `
-                                    <div class="card-box mono" style="font-size:0.78rem;display:flex;flex-direction:column;gap:4px;">
-                                        <div style="font-weight:700;font-size:0.88rem;color:var(--text-primary);">${escapeHtml(node.name)}</div>
-                                        <div>Size: ${fileImporter.formatBytes(pe.size)} | Type: ${escapeHtml(pe.arch)}</div>
-                                    </div>
-                                ` : `
-                                    <div class="card-box" style="font-size:0.8rem;color:var(--text-secondary);">
-                                        Tap <strong>📥 Import .exe File</strong> above (or open any <code>.exe</code> from File Explorer) to run it via DOS WebAssembly or Termux Box64 + Wine.
-                                    </div>
-                                `}
-
-                                <div class="card-box" style="display:flex;flex-direction:column;gap:8px;">
-                                    <div style="font-weight:700;color:#38bdf8;">1. Run Windows PC .exe (Box64 + Wine + Termux:X11)</div>
-                                    <div style="font-size:0.76rem;color:var(--text-secondary);">
-                                        Enter the Android storage path of your Windows <code>.exe</code> file (e.g. <code>/sdcard/Download/setup.exe</code>):
-                                    </div>
-                                    <div style="display:flex;gap:6px;">
-                                        <input id="ex-linux-path" type="text" class="input-field mono" style="flex:1;" value="${escapeHtml(linuxPath)}">
-                                        <button type="button" id="ex-run-wine" class="btn btn-primary">▶ Launch in Wine</button>
-                                    </div>
-                                    <div style="font-size:0.72rem;color:var(--text-muted);">
-                                        ${hasBridge ? '✅ Native HIND OS → Termux Box64 bridge connected.' : 'ℹ️ Available when running inside the compiled HIND OS Android APK.'}
-                                    </div>
-                                </div>
-
-                                <div class="card-box" style="display:flex;flex-direction:column;gap:8px;">
-                                    <div style="display:flex;justify-content:space-between;align-items:center;">
-                                        <strong style="color:#34d399;">2. Built-in x86 DOS .exe Emulator (No External App Needed)</strong>
-                                        <button type="button" id="ex-run-dos" class="btn btn-primary" ${!node ? 'disabled' : ''}>🕹️ Run DOS .exe</button>
-                                    </div>
-                                    <div style="font-size:0.76rem;color:var(--text-secondary);">
-                                        Runs classic 16/32-bit DOS <code>.exe</code> / <code>.com</code> games directly inside HIND OS using WebAssembly x86 emulation.
-                                    </div>
-                                    <div id="dos-stage" class="${dosRunning ? '' : 'hidden'}" style="height:260px;background:#000;border-radius:10px;overflow:hidden;border:1px solid var(--border-subtle);"></div>
-                                </div>
-                            </div>
-                        `;
-
-                        container.querySelector('#ex-imp').onclick = () => {
-                            const inp = document.createElement('input');
-                            inp.type = 'file';
-                            inp.accept = '.exe,.com,.bat';
-                            inp.onchange = async (e) => {
-                                if (!e.target.files || !e.target.files.length) return;
-                                const imported = await fileImporter.importFiles(e.target.files, 'Z:/Imported');
-                                if (imported[0]) {
-                                    activePath = imported[0].path;
-                                    render();
-                                }
-                            };
-                            inp.click();
-                        };
-
-                        const expBtn = container.querySelector('#ex-exp');
-                        if (expBtn) expBtn.onclick = () => fileImporter.exportFile(activePath);
-
-                        container.querySelector('#ex-run-wine').onclick = () => {
-                            const target = container.querySelector('#ex-linux-path').value.trim();
-                            if (!target) return;
-                            if (hasBridge) {
-                                const ok = window.HindNative.runExeInTermux(target);
-                                if (!ok) notificationService.push('Termux Bridge', 'Ensure Termux and allow-external-apps=true are configured.');
-                            } else {
-                                notificationService.push('APK Required', 'Install the compiled HIND OS .apk to launch Termux Box64 + Wine.');
-                            }
-                        };
-
-                        const dosBtn = container.querySelector('#ex-run-dos');
-                        if (dosBtn && node) {
-                            dosBtn.onclick = async () => {
-                                const stage = container.querySelector('#dos-stage');
-                                stage.classList.remove('hidden');
-                                stage.innerHTML = `<div style="padding:16px;color:#34d399;font-family:monospace;font-size:0.78rem;">Loading WebAssembly x86 DOSBox core for ${escapeHtml(node.name)}...</div>`;
-                                const blob = await vfs.readFileBlob(node.path);
-                                const exeUrl = URL.createObjectURL(blob);
-                                const safeName = node.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-                                const closeTag = '<' + '/script>';
-                                const runnerHtml = '<!DOCTYPE html><html><body style="margin:0;background:#000;color:#0f0;font-family:monospace;display:flex;flex-direction:column;height:100vh;">' +
-                                    '<div id="msg" style="padding:8px;font-size:12px;">Starting x86 DOS VM...</div>' +
-                                    '<canvas id="jsdos" style="flex:1;width:100%;"></canvas>' +
-                                    '<script src="https://js-dos.com/6.22/current/js-dos.js">' + closeTag +
-                                    '<script>' +
-                                    'if (typeof Dos === "undefined") {' +
-                                    '  document.getElementById("msg").textContent = "Offline: Connect internet once to load js-dos WASM core.";' +
-                                    '} else {' +
-                                    '  Dos(document.getElementById("jsdos"), { wdosboxUrl: "https://js-dos.com/6.22/current/wdosbox.js" }).ready(function(fs, main) {' +
-                                    '    fetch(' + JSON.stringify(exeUrl) + ').then(function(r) { return r.arrayBuffer(); }).then(function(buf) {' +
-                                    '      fs.createFile(' + JSON.stringify(safeName) + ', new Uint8Array(buf));' +
-                                    '      document.getElementById("msg").textContent = "Running: " + ' + JSON.stringify(safeName) + ';' +
-                                    '      main(["-c", ' + JSON.stringify(safeName) + ']);' +
-                                    '    });' +
-                                    '  });' +
-                                    '}' +
-                                    closeTag + '</body></html>';
-                                stage.innerHTML = `<iframe srcdoc="${escapeHtml(runnerHtml)}" sandbox="allow-scripts allow-same-origin" style="width:100%;height:100%;border:none;"></iframe>`;
-                            };
-                        }
-                    };
-
-                    render();
-                }
-            });
-
-            // 12. STARFIGHTER GAME
-            applicationManager.register({
-                id: 'arcade', name: 'Starfighter', icon: '🚀', version: '1.3.0', desktopShortcut: true,
+                id: 'arcade', name: 'Starfighter', icon: '🚀', version: '2.0.0', desktopShortcut: true,
                 windowDefaults: { width: 520, height: 400 },
                 entryPoint(container) {
                     container.innerHTML = `<div class="app-toolbar" style="justify-content:space-between;"><span class="mono" id="ar-sc">SCORE: 0</span><button type="button" id="ar-rs" class="btn btn-primary">Restart</button></div><div id="ar-st" style="flex:1;background:#050811;"><canvas id="ar-cv" style="display:block;width:100%;height:100%;touch-action:none;"></canvas></div>`;
@@ -2264,9 +2502,9 @@
                 }
             });
 
-            // 13. MINESWEEPER
+            // 14. MINESWEEPER
             applicationManager.register({
-                id: 'minesweeper', name: 'Minesweeper', icon: '💣', version: '1.3.0', desktopShortcut: true,
+                id: 'minesweeper', name: 'Minesweeper', icon: '💣', version: '2.0.0', desktopShortcut: true,
                 windowDefaults: { width: 350, height: 420 },
                 entryPoint(container) {
                     const sz = 8, mines = 10;
@@ -2309,9 +2547,9 @@
                 }
             });
 
-            // 14. RECYCLE BIN
+            // 15. RECYCLE BIN
             applicationManager.register({
-                id: 'recycleBin', name: 'Recycle Bin', icon: '🗑️', version: '1.3.0', desktopShortcut: true, singleInstance: true,
+                id: 'recycleBin', name: 'Recycle Bin', icon: '🗑️', version: '2.0.0', desktopShortcut: true, singleInstance: true,
                 windowDefaults: { width: 540, height: 390 },
                 entryPoint(container) {
                     const render = async () => {
@@ -2335,63 +2573,9 @@
                 }
             });
 
-            // 15. CODE STUDIO & SANDBOXED SCRIPT RUNNER
+            // 16. PHONE APPS LAUNCHER
             applicationManager.register({
-                id: 'codeStudio', name: 'Code Studio', icon: '💻', version: '1.3.0', pinned: true, desktopShortcut: true,
-                windowDefaults: { width: 740, height: 470 },
-                entryPoint(container, { params = {} }) {
-                    let currentFile = params.filePath || 'D:/Projects/hello_hind.js';
-                    let mode = 'js';
-                    const starterCode = `// HIND OS Code Studio — JavaScript & HTML Runner\nconst os = "${stateManager.get('osName')}";\nconsole.log("Running inside " + os + "!");\nfor (let i = 1; i <= 3; i++) {\n  console.log("Task #" + i + " completed.");\n}\nreturn "Script finished!";`;
-
-                    (async () => {
-                        let initial = starterCode;
-                        try {
-                            if (await vfs.exists(currentFile)) initial = await vfs.readFileText(currentFile);
-                            else { await vfs.ensureDir('D:/Projects'); await vfs.writeFile(currentFile, starterCode); }
-                        } catch (_) {}
-
-                        container.innerHTML = `
-                            <div class="app-toolbar">
-                                <button type="button" data-cs="run" class="btn btn-primary">▶ Run Code</button>
-                                <button type="button" data-cs="save" class="btn">💾 Save</button>
-                                <select id="cs-lang" class="input-field" style="width:140px;">
-                                    <option value="js">JavaScript (Worker)</option>
-                                    <option value="html">HTML / CSS Preview</option>
-                                </select>
-                                <span class="mono hide-sm" style="font-size:0.74rem;color:var(--text-secondary);margin-left:auto;">${escapeHtml(currentFile)}</span>
-                            </div>
-                            <div class="app-split">
-                                <textarea id="cs-ed" class="selectable mono" spellcheck="false" style="flex:1;padding:12px;border:none;border-right:1px solid var(--border-subtle);background:#090d16;color:#e2e8f0;font-size:0.82rem;line-height:1.5;resize:none;outline:none;">${escapeHtml(initial)}</textarea>
-                                <div style="width:44%;display:flex;flex-direction:column;background:#060911;">
-                                    <div style="padding:6px 10px;border-bottom:1px solid var(--border-subtle);font-size:0.74rem;font-weight:700;color:#38bdf8;">Sandbox Output</div>
-                                    <div id="cs-console" class="selectable mono" style="flex:1;padding:10px;font-size:0.76rem;color:#34d399;overflow-y:auto;white-space:pre-wrap;">Ready. Tap "Run Code" to execute.</div>
-                                    <iframe id="cs-iframe" sandbox="allow-scripts" class="hidden" style="flex:1;width:100%;border:none;background:#fff;"></iframe>
-                                </div>
-                            </div>
-                        `;
-
-                        const ed = container.querySelector('#cs-ed'), langSel = container.querySelector('#cs-lang'), con = container.querySelector('#cs-console'), ifr = container.querySelector('#cs-iframe');
-                        langSel.onchange = () => { mode = langSel.value; con.classList.toggle('hidden', mode === 'html'); ifr.classList.toggle('hidden', mode !== 'html'); };
-                        container.querySelector('[data-cs="save"]').onclick = async () => { await vfs.writeFile(currentFile, ed.value); notificationService.toast(`Saved ${vfs.getBaseName(currentFile)}`); };
-                        container.querySelector('[data-cs="run"]').onclick = () => {
-                            if (mode === 'html') { ifr.srcdoc = ed.value; return; }
-                            con.textContent = 'Executing in isolated Web Worker...\n';
-                            const workerSrc = `console.log=(...a)=>self.postMessage(a.map(String).join(' '));console.error=(...a)=>self.postMessage('ERR: '+a.map(String).join(' '));self.onmessage=(e)=>{try{const r=(new Function(e.data))();if(r!==undefined)self.postMessage('Return: '+String(r));}catch(err){self.postMessage('Error: '+err.message);}};`;
-                            const url = URL.createObjectURL(new Blob([workerSrc], { type: 'application/javascript' }));
-                            const worker = new Worker(url);
-                            const killTimer = setTimeout(() => { worker.terminate(); URL.revokeObjectURL(url); con.textContent += '\n[Terminated: 4s execution timeout]'; }, 4000);
-                            worker.onmessage = (ev) => { con.textContent += `${ev.data}\n`; };
-                            worker.postMessage(ed.value);
-                            setTimeout(() => { clearTimeout(killTimer); worker.terminate(); URL.revokeObjectURL(url); }, 1500);
-                        };
-                    })();
-                }
-            });
-
-            // 16. PHONE APPS & TERMUX / BOX64 LAUNCHER
-            applicationManager.register({
-                id: 'phoneApps', name: 'Phone Apps', icon: '📱', version: '1.3.0', pinned: true, desktopShortcut: true, singleInstance: true,
+                id: 'phoneApps', name: 'Phone Apps', icon: '📱', version: '2.0.0', desktopShortcut: true, singleInstance: true,
                 windowDefaults: { width: 680, height: 460 },
                 entryPoint(container) {
                     const hasNative = typeof window.HindNative !== 'undefined';
@@ -2409,13 +2593,12 @@
                         container.innerHTML = `
                             <div class="app-toolbar" style="justify-content:space-between;">
                                 <input id="pa-q" type="search" class="input-field" style="flex:1;" placeholder="Search Android apps & games..." value="${escapeHtml(query)}">
-                                <button type="button" id="pa-termux" class="btn btn-primary">🐧 Open Termux / Box64</button>
-                                <button type="button" id="pa-exe" class="btn">⚙️ .EXE Runner</button>
+                                <button type="button" id="pa-hnd" class="btn btn-primary">📦 .HND Installer</button>
                             </div>
                             <div class="app-main-pane">
                                 ${!hasNative ? `
                                     <div class="card-box" style="font-size:0.8rem;color:var(--text-secondary);">
-                                        <strong>Web Browser Mode:</strong> Native Android app listing is active when opened inside your compiled <strong>HIND OS APK</strong>. You can still launch <strong>⚙️ .EXE Runner</strong> for DOS WebAssembly games!
+                                        <strong>Web Browser Mode:</strong> Native Android app listing is active when opened inside your compiled <strong>HIND OS APK</strong>.
                                     </div>
                                 ` : filtered.length === 0 ? `
                                     <div style="text-align:center;padding:30px;color:var(--text-secondary);">No matching Android apps found.</div>
@@ -2433,14 +2616,7 @@
                         `;
                         const qInp = container.querySelector('#pa-q');
                         qInp.oninput = (e) => { query = e.target.value; render(); };
-                        container.querySelector('#pa-exe').onclick = () => applicationManager.launch('exeInspector');
-                        container.querySelector('#pa-termux').onclick = () => {
-                            if (hasNative && typeof window.HindNative.launchTermuxX11 === 'function') {
-                                if (!window.HindNative.launchTermuxX11()) notificationService.push('Termux Not Installed', 'Install Termux from F-Droid / GitHub to run Box64 + Wine.');
-                            } else {
-                                notificationService.push('APK Required', 'Install HIND OS APK to launch Termux directly.');
-                            }
-                        };
+                        container.querySelector('#pa-hnd').onclick = () => applicationManager.launch('hndInstaller');
                         container.querySelectorAll('[data-pkg]').forEach((b) => {
                             b.onclick = () => {
                                 if (hasNative && typeof window.HindNative.launchAndroidApp === 'function') {
@@ -2453,7 +2629,7 @@
                 }
             });
 
-            // 17. APP STORE & WEB APP / GAME LAUNCHER
+            // 17. APP STORE & WEB APP LAUNCHER
             const isSafeHttp = (u) => { try { const p = new URL(u); return p.protocol === 'http:' || p.protocol === 'https:'; } catch (_) { return false; } };
 
             const registerWebApp = (wApp) => {
@@ -2647,7 +2823,7 @@
             }
 
             applicationManager.register({
-                id: 'appStore', name: 'App Store', icon: '🛍️', version: '1.3.0', pinned: true, desktopShortcut: true, singleInstance: true,
+                id: 'appStore', name: 'App Store', icon: '🛍️', version: '2.0.0', pinned: true, desktopShortcut: true, singleInstance: true,
                 windowDefaults: { width: 720, height: 480 },
                 entryPoint(container) {
                     let filterCat = 'All';
@@ -2662,7 +2838,10 @@
                                     <strong>${escapeHtml(stateManager.get('osName'))} Store</strong>
                                     ${['All', 'Web App', 'Game', 'Offline'].map((c) => `<button type="button" data-cat="${c}" class="btn ${filterCat === c ? 'btn-primary' : ''}" style="padding:4px 9px;font-size:0.74rem;">${c}</button>`).join('')}
                                 </div>
-                                <button type="button" id="st-add-custom" class="btn btn-primary">+ Add Custom App URL</button>
+                                <div style="display:flex;gap:6px;">
+                                    <button type="button" id="st-hnd-inst" class="btn">📦 Install .hnd File</button>
+                                    <button type="button" id="st-add-custom" class="btn btn-primary">+ Custom Web App</button>
+                                </div>
                             </div>
                             <div class="app-main-pane" style="display:flex;flex-direction:column;gap:14px;">
                                 ${customApps.length ? `
@@ -2707,6 +2886,7 @@
                         `;
 
                         container.querySelectorAll('[data-cat]').forEach((b) => { b.onclick = () => { filterCat = b.dataset.cat; render(); }; });
+                        container.querySelector('#st-hnd-inst').onclick = () => applicationManager.launch('hndInstaller');
 
                         container.querySelector('#st-add-custom').onclick = async () => {
                             const appName = await openInputDialog({ title: 'Create Custom Web App', label: 'App Name (e.g. Spotify, ChatGPT, Canva):', defaultValue: 'Spotify', confirmText: 'Next' });
@@ -2768,6 +2948,9 @@
                     render();
                 }
             });
+
+            // Restore user's previously installed .HND packages
+            hndPackageManager.restoreAllInstalled();
         }
 
         // =====================================================================
@@ -2813,7 +2996,11 @@
                     btn.style.cssText = `left:${pos.x}px;top:${pos.y}px;`;
                     btn.innerHTML = `<div class="desktop-icon-glyph">${it.glyph}</div><span class="desktop-icon-label">${escapeHtml(it.label)}</span>`;
                     let drag = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0, lastTap = 0;
-                    const launchIt = () => it.kind === 'app' ? applicationManager.launch(it.appId) : applicationManager.launch('explorer', it.node.type === 'dir' ? { path: it.path } : { openFile: it.path });
+                    const launchIt = () => {
+                        if (it.kind === 'app') applicationManager.launch(it.appId);
+                        else if (it.node.name.toLowerCase().endsWith('.hnd')) applicationManager.launch('hndInstaller', { filePath: it.path });
+                        else applicationManager.launch('explorer', it.node.type === 'dir' ? { path: it.path } : { openFile: it.path });
+                    };
                     btn.addEventListener('pointerdown', (e) => {
                         if (e.button === 2) return;
                         e.stopPropagation(); drag = true; moved = false; sx = e.clientX; sy = e.clientY; ox = btn.offsetLeft; oy = btn.offsetTop;
@@ -2862,10 +3049,10 @@
                 const apps = applicationManager.listRegistered();
                 const activeUser = (stateManager.get('users') || DEFAULT_USERS).find((u) => u.id === stateManager.get('activeUserId')) || DEFAULT_USERS[0];
                 startFlyout.innerHTML = `
-                    <input id="sm-q" type="search" class="input-field" placeholder="Search ${escapeHtml(stateManager.get('osName'))} apps and files...">
+                    <input id="sm-q" type="search" class="input-field" placeholder="Search ${escapeHtml(stateManager.get('osName'))} apps and .HND games...">
                     <div style="display:flex;justify-content:space-between;align-items:center;">
                         <span style="font-size:0.78rem;font-weight:700;color:var(--text-secondary);">All Applications</span>
-                        <button type="button" id="sm-imp" class="btn" style="padding:4px 10px;font-size:0.74rem;">📥 Import Phone Files</button>
+                        <button type="button" id="sm-imp" class="btn" style="padding:4px 10px;font-size:0.74rem;">📦 Install .hnd File</button>
                     </div>
                     <div id="sm-grid" class="start-apps-grid">${apps.map((a) => `<button type="button" class="start-app-btn" data-sa="${a.id}"><span style="font-size:1.55rem;">${a.icon}</span><span style="width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(a.name)}</span></button>`).join('')}</div>
                     <div class="start-footer">
@@ -2881,7 +3068,7 @@
                     startFlyout.querySelector('#sm-grid').innerHTML = filtered.map((a) => `<button type="button" class="start-app-btn" data-sa="${a.id}"><span style="font-size:1.55rem;">${a.icon}</span><span>${escapeHtml(a.name)}</span></button>`).join('');
                 };
                 startFlyout.onclick = (e) => { const b = e.target.closest('[data-sa]'); if (b) { closeAllFlyouts(); applicationManager.launch(b.dataset.sa); } };
-                startFlyout.querySelector('#sm-imp').onclick = () => { closeAllFlyouts(); triggerGlobalImport('Z:/Imported'); };
+                startFlyout.querySelector('#sm-imp').onclick = () => { closeAllFlyouts(); applicationManager.launch('hndInstaller'); };
                 startFlyout.querySelector('#sm-lock').onclick = () => { closeAllFlyouts(); showLockScreen(); };
                 startFlyout.querySelector('#sm-set').onclick = () => { closeAllFlyouts(); applicationManager.launch('settings'); };
                 startFlyout.querySelector('#sm-rst').onclick = () => location.reload();
@@ -2950,13 +3137,14 @@
                     <div style="display:flex;justify-content:space-between;align-items:center;"><strong>${escapeHtml(stateManager.get('osName'))} Overview</strong><span class="badge">${st.backend}</span></div>
                     <div class="card-box" style="padding:10px;font-size:0.76rem;display:flex;flex-direction:column;gap:4px;">
                         <div>Open Windows: <strong class="mono">${windowManager.list().length}</strong></div>
+                        <div>Installed .HND Apps: <strong class="mono">${(stateManager.get('installedHndApps') || []).length}</strong></div>
                         <div>Stored VFS Data: <strong class="mono">${fileImporter.formatBytes(st.bytes)}</strong></div>
                         <div>JS Heap: <strong class="mono">${dev.jsHeapUsedMB != null ? `${dev.jsHeapUsedMB} MB` : 'N/A'}</strong></div>
                     </div>
-                    <div style="display:flex;gap:6px;"><button type="button" id="ov-tm" class="btn btn-primary" style="flex:1;">Task Manager</button><button type="button" id="ov-fe" class="btn" style="flex:1;">Explorer</button></div>
+                    <div style="display:flex;gap:6px;"><button type="button" id="ov-tm" class="btn btn-primary" style="flex:1;">.HND Studio</button><button type="button" id="ov-fe" class="btn" style="flex:1;">Explorer</button></div>
                 `;
                 ovFlyout.classList.remove('hidden');
-                ovFlyout.querySelector('#ov-tm').onclick = () => { closeAllFlyouts(); applicationManager.launch('taskmgr'); };
+                ovFlyout.querySelector('#ov-tm').onclick = () => { closeAllFlyouts(); applicationManager.launch('codeStudio'); };
                 ovFlyout.querySelector('#ov-fe').onclick = () => { closeAllFlyouts(); applicationManager.launch('explorer'); };
             };
 
@@ -2988,10 +3176,10 @@
             document.getElementById('btn-tb-overview').onclick = (e) => { e.stopPropagation(); ovFlyout.classList.contains('hidden') ? openOverview() : closeAllFlyouts(); };
 
             document.getElementById('mb-brand').onclick = (e) => { e.stopPropagation(); openStartMenu(false); };
-            document.getElementById('mb-phoneapps').onclick = () => applicationManager.launch('phoneApps');
-            document.getElementById('mb-exerunner').onclick = () => applicationManager.launch('exeInspector');
-            document.getElementById('mb-store').onclick = () => applicationManager.launch('appStore');
+            document.getElementById('mb-hndinstaller').onclick = () => applicationManager.launch('hndInstaller');
             document.getElementById('mb-code').onclick = () => applicationManager.launch('codeStudio');
+            document.getElementById('mb-store').onclick = () => applicationManager.launch('appStore');
+            document.getElementById('mb-phoneapps').onclick = () => applicationManager.launch('phoneApps');
             document.getElementById('mb-term').onclick = () => applicationManager.launch('terminal');
             document.getElementById('mb-lock').onclick = () => showLockScreen();
             document.getElementById('mb-user-badge').onclick = () => showLockScreen();
@@ -3025,15 +3213,15 @@
                 e.preventDefault(); closeAllFlyouts();
                 ctxEl.style.left = `${Math.max(8, Math.min(window.innerWidth - 225, e.clientX))}px`;
                 ctxEl.style.top = `${Math.max(8, Math.min(window.innerHeight - 250, e.clientY))}px`;
-                ctxEl.innerHTML = `<button type="button" class="ctx-item" data-cx="ref">🔄 Refresh Desktop</button><button type="button" class="ctx-item" data-cx="mode">📱 Toggle Desktop / Touch</button><button type="button" class="ctx-item" data-cx="fld">📁 New Desktop Folder</button><button type="button" class="ctx-item" data-cx="imp">📥 Import Files</button><button type="button" class="ctx-item" data-cx="per">🎨 Personalize Wallpaper</button>`;
+                ctxEl.innerHTML = `<button type="button" class="ctx-item" data-cx="hnd">📦 Install .hnd Package</button><button type="button" class="ctx-item" data-cx="studio">💻 Create .hnd App</button><button type="button" class="ctx-item" data-cx="mode">📱 Toggle Desktop / Touch</button><button type="button" class="ctx-item" data-cx="fld">📁 New Desktop Folder</button><button type="button" class="ctx-item" data-cx="per">🎨 Personalize Wallpaper</button>`;
                 ctxEl.classList.remove('hidden');
                 ctxEl.onclick = async (ev) => {
                     const b = ev.target.closest('[data-cx]'); if (!b) return; closeAllFlyouts();
                     const a = b.dataset.cx;
-                    if (a === 'ref') renderDesktopIcons();
+                    if (a === 'hnd') applicationManager.launch('hndInstaller');
+                    else if (a === 'studio') applicationManager.launch('codeStudio');
                     else if (a === 'mode') stateManager.set('workspaceMode', stateManager.get('workspaceMode') === 'desktop' ? 'tablet' : 'desktop');
                     else if (a === 'fld') { const n = await vfs.generateUniqueName('C:/Users/User/Desktop', 'New Folder'); await vfs.mkdir(`C:/Users/User/Desktop/${n}`); }
-                    else if (a === 'imp') triggerGlobalImport('C:/Users/User/Desktop');
                     else if (a === 'per') applicationManager.launch('settings', { tab: 'appearance' });
                 };
             });
@@ -3155,7 +3343,6 @@
                 logEl.scrollTop = logEl.scrollHeight;
             };
 
-            // Watchdog: if boot ever stalls > 2.2s, force Safe Mode memory boot
             let bootFinished = false;
             const watchdog = setTimeout(() => {
                 if (!bootFinished && !safeMode) {
@@ -3182,9 +3369,9 @@
                 await restorePersistentCustomWallpaper();
                 log(`Filesystem mounted (${backend})`);
 
-                setProg(85, 'Registering applications...');
+                setProg(85, 'Registering apps & .HND package runtime...');
                 registerAllApplications();
-                log(`Loaded ${applicationManager.listRegistered().length} applications`);
+                log(`Loaded ${applicationManager.listRegistered().length} apps & .HND runtime`);
 
                 setProg(100, 'Launching HIND OS desktop...');
                 windowManager.init();
@@ -3215,7 +3402,7 @@
             }
         }
 
-        window.HIND_OS = { eventBus, stateManager, vfs, fileOperations, recycleBin, fileImporter, windowManager, applicationManager, processManager };
+        window.HIND_OS = { eventBus, stateManager, vfs, fileOperations, recycleBin, fileImporter, windowManager, applicationManager, processManager, hndPackageManager };
 
         const startBoot = () => {
             document.getElementById('btn-boot-retry').onclick = () => bootHindOS({ safeMode: false });
