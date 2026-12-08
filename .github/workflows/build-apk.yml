@@ -22,12 +22,12 @@ mkdir -p android/app/src/main/res/mipmap-xxxhdpi
 if [ -f "logo.png" ]; then
 cp -f logo.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 fi
-​- name: Verify & Copy HIND_OS.html into Android Assets
+​- name: Verify and Copy HIND_OS.html
 run: |
 grep -q "</html>" HIND_OS.html || (echo "ERROR: HIND_OS.html is incomplete!" && exit 1)
 mkdir -p android/app/src/main/assets
 cp -f HIND_OS.html android/app/src/main/assets/index.html
-​- name: Generate Gradle Wrapper & Build Debug APK
+​- name: Generate Gradle Wrapper and Build Debug APK
 working-directory: android
 run: |
 gradle wrapper --gradle-version 8.5
